@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>CPU Scheduling Simulator</title>
+
+<style>
+body {
+    font-family: 'Segoe UI';
+    background: linear-gradient(135deg,#ecfdf5,#d1fae5);
+    color:#064e3b;
+    text-align:center;
+}
+
+.container {
+    width:85%;
+    margin:auto;
+}
+
+.card {
+    background:white;
+    padding:20px;
+    margin:20px;
+    border-radius:15px;
+    box-shadow:0 5px 15px rgba(0,0,0,0.1);
+}
+
+button {
+    padding:10px;
+    margin:10px;
+    border:none;
+    border-radius:8px;
+    background:#10b981;
+    color:white;
+    cursor:pointer;
+}
+
+button:hover { background:#059669; }
+
+input,select {
+    padding:8px;
+    margin:5px;
+    border-radius:5px;
+    border:1px solid #a7f3d0;
+}
+
+table {
+    width:100%;
+    border-collapse:collapse;
+    margin-top:20px;
+}
+
+th,td {
+    padding:10px;
+    border:1px solid #ccc;
+}
+
+th { background:#10b981; color:white; }
+
+#gantt {
+    margin-top:20px;
+    display:flex;
+    justify-content:center;
+}
+
+.block {
+    padding:10px;
+    margin:2px;
+    background:#34d399;
+    border-radius:5px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🌿 CPU Scheduling Simulator</h1>
+
+<div class="container">
+
+<div class="card">
+<input type="number" id="n" placeholder="No. of Processes">
+<button onclick="createInputs()">Create Inputs</button>
+<div id="inputs"></div>
+</div>
+
+<div class="card">
+<select id="algo">
+<option value="fcfs">FCFS</option>
+<option value="sjf">SJF</option>
+<option value="psjf">Preemptive SJF</option>
+<option value="rr">Round Robin</option>
+</select>
+
+<input type="number" id="q" placeholder="Time Quantum (RR)">
+<button onclick="run()">Run</button>
+</div>
+
+<div class="card" id="output"></div>
+<div id="gantt"></div>
+
+</div>
+
+<script>
+
+function createInputs(){
+let n=document.getElementById("n").value;
+let div=document.getElementById("inputs");
+div.innerHTML="";
+for(let i=0;i<n;i++){
+div.innerHTML+=`P${i+1} AT:<input id="at${i}">
+BT:<input id="bt${i}"><br>`;
+}
+}
+
+function fcfs(p){
+p.sort((a,b)=>a.at-b.at);
+let t=0;
+p.forEach(x=>{
+if(t<x.at) t=x.at;
+x.ct=t+x.bt;
+x.tat=x.ct-x.at;
+x.wt=x.tat-x.bt;
+t=x.ct;
+});
+return p;
+}
+
+function sjf(p){
+let t=0,res=[],ready=[];
+p.sort((a,b)=>a.at-b.at);
+
+while(p.length||ready.length){
+while(p.length && p[0].at<=t) ready.push(p.shift());
+
+if(ready.length){
+ready.sort((a,b)=>a.bt-b.bt);
+let x=ready.shift();
+x.ct=t+x.bt;
+x.tat=x.ct-x.at;
+x.wt=x.tat-x.bt;
+t=x.ct;
+res.push(x);
+}else t++;
+}
+return res;
+}
+
+function psjf(p){
+let t=0,done=[],gantt=[];
+p.forEach(x=>x.rem=x.bt);
+
+while(done.length<p.length){
+let avail=p.filter(x=>x.at<=t && x.rem>0);
+
+if(avail.length){
+avail.sort((a,b)=>a.rem-b.rem);
+let cur=avail[0];
+
+cur.rem--;
+gantt.push(cur.id);
+t++;
+
+if(cur.rem===0){
+cur.ct=t;
+cur.tat=cur.ct-cur.at;
+cur.wt=cur.tat-cur.bt;
+done.push(cur);
+}
+}else{
+gantt.push("Idle");
+t++;
+}
+}
+drawGantt(gantt);
+return p;
+}
+
+function rr(p,q){
+let t=0,queue=[],gantt=[];
+p.sort((a,b)=>a.at-b.at);
+p.forEach(x=>x.rem=x.bt);
+
+let i=0;
+while(i<p.length||queue.length){
+while(i<p.length && p[i].at<=t){
+queue.push(p[i]); i++;
+}
+
+if(queue.length){
+let cur=queue.shift();
+let run=Math.min(q,cur.rem);
+
+for(let j=0;j<run;j++){
+gantt.push(cur.id);
+t++;
+}
+
+cur.rem-=run;
+
+while(i<p.length && p[i].at<=t){
+queue.push(p[i]); i++;
+}
+
+if(cur.rem>0) queue.push(cur);
+else{
+cur.ct=t;
+cur.tat=cur.ct-cur.at;
+cur.wt=cur.tat-cur.bt;
+}
+}else{
+gantt.push("Idle");
+t++;
+}
+}
+drawGantt(gantt);
+return p;
+}
+
+function drawGantt(arr){
+let g=document.getElementById("gantt");
+g.innerHTML="";
+arr.forEach(x=>{
+g.innerHTML+=`<div class="block">${x}</div>`;
+});
+}
+
+function run(){
+let n=document.getElementById("n").value;
+let algo=document.getElementById("algo").value;
+let q=parseInt(document.getElementById("q").value);
+
+let p=[];
+for(let i=0;i<n;i++){
+p.push({
+id:"P"+(i+1),
+at:parseInt(document.getElementById("at"+i).value),
+bt:parseInt(document.getElementById("bt"+i).value)
+});
+}
+
+let res;
+
+if(algo==="fcfs") res=fcfs(p);
+if(algo==="sjf") res=sjf(p);
+if(algo==="psjf") res=psjf(p);
+if(algo==="rr") res=rr(p,q);
+
+display(res);
+}
+
+function display(p){
+let html=`<table>
+<tr><th>PID</th><th>AT</th><th>BT</th><th>CT</th><th>TAT</th><th>WT</th></tr>`;
+
+let wt=0,tat=0;
+
+p.forEach(x=>{
+wt+=x.wt;
+tat+=x.tat;
+html+=`<tr>
+<td>${x.id}</td>
+<td>${x.at}</td>
+<td>${x.bt}</td>
+<td>${x.ct}</td>
+<td>${x.tat}</td>
+<td>${x.wt}</td>
+</tr>`;
+});
+
+html+=`</table>
+<h3>Avg WT = ${(wt/p.length).toFixed(2)}</h3>
+<h3>Avg TAT = ${(tat/p.length).toFixed(2)}</h3>`;
+
+document.getElementById("output").innerHTML=html;
+}
+</script>
+
+</body>
+</html>
